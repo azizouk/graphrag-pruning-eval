@@ -1,121 +1,139 @@
-Voici une proposition de `README.md` complet, structuré et prêt à être copié-collé dans ton dépôt GitHub. Il met en valeur l'aspect analytique du projet, son utilité et les conclusions méthodologiques.
+# 🕸️ GraphRAG vs Parsing JSON supervisé
+
+Comparaison de deux façons de construire un **graphe de connaissances** à partir
+d'une réglementation (RGPD, NIS2, DSA, AI Act…), afin de décider **quoi optimiser**
+dans une approche type *Microsoft GraphRAG* (élagage des liens inutiles, doublons,
+nœuds isolés).
+
+Projet annexe du *IA Act Compliance Checker*. Fonctionne en **local via Ollama**
+(aucune clé requise) **ou** via **NVIDIA NIM** (cloud) au choix dans l'interface.
 
 ---
 
-# 📊 GraphCompare : Évaluation et Élagage de Graphes de Connaissances Locaux
+## 🎯 But
 
-> **Une comparaison expérimentale entre l'extraction non supervisée (Microsoft GraphRAG) et l'extraction supervisée (Parsing JSON) via un SLM local (Ollama).**
+| Approche | Principe | Résultat attendu |
+|----------|----------|------------------|
+| **A — « façon Microsoft GraphRAG »** | Extraction **non supervisée** : le LLM invente librement les types d'entités et de relations (chaque relation porte une « force » 1–10). | Graphe riche mais **bruité** (types incohérents, doublons, liens faibles, nœuds isolés). |
+| **B — Parsing JSON supervisé** | On impose un **schéma fermé** (types de nœuds/relations autorisés) ; le LLM remplit ce schéma en JSON. | Graphe **propre et contrôlé**, sert de « vérité de référence ». |
 
-Ce projet annexe s'inscrit dans le cadre du développement d'un système d'analyse réglementaire (ex: IA Act, RGPD). Son but est de comparer deux méthodes de construction de Graphes de Connaissances (Knowledge Graphs) pour identifier les limites des petits modèles de langage (SLM) en extraction libre, et définir des stratégies d'optimisation ("pruning").
-
----
-
-## 🎯 Utilité et But Final
-
-Lorsqu'on utilise un SLM (Small Language Model) de quelques milliards de paramètres pour extraire un graphe à partir d'un texte, les résultats varient grandement selon la méthode employée.
-
-Ce projet démontre pourquoi et comment **optimiser les sorties de Microsoft GraphRAG** en utilisant une approche structurée comme vérité de terrain :
-
-* **APPROCHE A — Microsoft GraphRAG (Non supervisé) :** Le SLM extrait librement les entités et les relations, inventant ses propres types.
-* *Problème avec un SLM :* Génère énormément de bruit (types incohérents, doublons, nœuds isolés, liens faibles).
-
-
-* **APPROCHE B — Parsing JSON (Supervisé) :** Le SLM est contraint par un schéma métier strict (types de nœuds et relations prédéfinis).
-* *Avantage :* Produit un graphe propre, contrôlé et exploitable.
-
-
-
-**Le but final :** Utiliser les métriques du Graphe B (propre) pour mesurer objectivement le bruit du Graphe A (GraphRAG), et proposer des algorithmes d'élagage (suppression des arêtes faibles, nettoyage des nœuds isolés) applicables aux pipelines GraphRAG standards.
+On mesure objectivement l'écart (densité, nœuds isolés, doublons, self-loops, liens
+faibles…) et on en déduit des **règles d'optimisation** (pruning) applicables à GraphRAG.
 
 ---
 
-## 🛠️ Architecture et Fichiers Clés
+## 🆕 Fonctionnalités
 
-L'application repose sur une interface Flask permettant de générer, visualiser et comparer les graphes en temps réel.
-
-* `app.py` : Interface web (Flask - port 5020) gérant les actions de génération et de comparaison.
-* `config_local.py` : Configuration centralisée (URL Ollama, modèle `qwen3.5:2b`, définition du schéma métier strict).
-* `parser_json.py` : (Approche B) Pipeline d'extraction contrainte via JSON avec garde-fous.
-* `graphrag_local.py` : (Approche A) Simulation de l'extraction GraphRAG non supervisée avec pondération des relations (1 à 10).
-* `graph_builder.py` : Conversion des extractions en graphes NetworkX et export vers `vis-network` (UI).
-* `compare.py` : Cœur analytique calculant les métriques (densité, degrés, isolés) et implémentant les stratégies d'élagage.
+- **Choix du modèle dans l'UI** : `Ollama local` (qwen3.5:2b) **ou** `NVIDIA NIM`
+  (llama-3.1-70b). La clé NVIDIA est lue automatiquement depuis le `.env` du projet de base.
+- **Approche A en pipeline 2 étapes** (comme Microsoft GraphRAG) :
+  1. le document brut est **parsé en JSON structuré** (unités de texte, sans IA) ;
+  2. le LLM construit le graphe **à partir de ce JSON**.
+- **Visualisation du JSON intermédiaire** (`{ } Voir JSON`) pour chaque approche.
+- **Vue comparée côte à côte** : les graphes A et B affichés en parallèle au clic sur *Comparer*.
+- **Comparaison détaillée** : 13 métriques avec explications + diff des entités
+  (communes / propres à A / propres à B) et des types de nœuds.
 
 ---
 
-## 🚀 Prérequis et Installation
-
-Ce projet est conçu pour tourner **100% en local**, sans clé API, via Ollama. Il réutilise l'environnement virtuel de votre projet principal pour éviter les conflits de dépendances lourdes (notamment celles du package officiel Microsoft GraphRAG).
-
-### 1. Modèles Locaux (Ollama)
-
-Assurez-vous qu'Ollama est installé et en cours d'exécution, puis téléchargez les modèles :
-
-```bash
-ollama pull qwen3.5:2b
-ollama pull nomic-embed-text
+## 📁 Structure
 
 ```
+graphrag_compare/
+├── config_local.py        Config : Ollama + NVIDIA NIM, choix du fournisseur, schéma fermé.
+├── parser_json.py         APPROCHE B — extraction JSON supervisée (schéma fermé).
+├── graphrag_local.py      APPROCHE A — pipeline 2 étapes (parse JSON -> graphe non supervisé).
+├── graph_builder.py       JSON -> graphe NetworkX -> export vis-network (+ lecture .parquet GraphRAG).
+├── compare.py             Métriques A vs B, diff des nœuds, détection des liens inutiles, pruning.
+├── app.py                 Interface Flask (port 5020) : Approche B / Approche A / Comparer.
+├── templates/index.html   UI web : sélecteur de modèle, graphe vis-network, JSON, comparaison.
+├── input/                 Exemple de réglementation pour tester.
+├── approche_A_microsoft/  settings.yaml du vrai Microsoft GraphRAG (optionnel).
+└── output/                Sorties (créé automatiquement).
+```
 
-### 2. Environnement Python
+---
 
-Activez votre environnement virtuel et installez les dépendances requises :
+## ⚙️ Prérequis
 
-```bash
-# Activation (Windows)
+```powershell
+# 1) Modèle Ollama local (rapide, sans thinking)
+ollama pull qwen2.5:3b        # recommandé pour l'extraction structurée
+ollama list
+
+# 2) Activer le venv du projet principal (partagé)
+cd C:\Users\aziz.fritis\Downloads\Prototype_v2
 .\venv\Scripts\Activate.ps1
-
-# Dépendances de manipulation de graphes et d'interface
-pip install flask networkx pandas pyarrow
-
 ```
 
-*(Note : Le package officiel `graphrag` n'est pas strictement requis pour utiliser l'Approche A simulée via notre script, préservant ainsi la stabilité de votre venv).*
+> `openai`, `flask`, `networkx` sont déjà dans `requirements.txt`.
+> `pandas` / `pyarrow` ne sont nécessaires que pour lire les `.parquet` du vrai GraphRAG.
+
+### Utiliser NVIDIA NIM (optionnel)
+Renseigner la clé dans le `.env` du projet de base (`Prototype_v2/.env`) :
+```
+NVIDIA_API_KEY=nvapi-xxxxxxxx
+LLM_MODEL=meta/llama-3.1-70b-instruct
+```
+L'option « NVIDIA NIM » apparaît alors automatiquement dans le menu déroulant.
 
 ---
 
-## ⚙️ Utilisation
+## ▶️ Utilisation
 
-1. Lancez l'application Flask :
-```bash
+```powershell
+cd graphrag_compare
 python app.py
-
+# -> http://localhost:5020
 ```
 
+1. Coller le texte d'une réglementation (1–2 pages).
+2. Choisir le **modèle** dans le menu déroulant (Ollama local ou NVIDIA NIM).
+3. **Approche B · Ollama** → graphe supervisé (schéma propre).
+4. **Approche A · GraphRAG** → graphe non supervisé (pipeline 2 étapes).
+5. **Comparer A vs B** → métriques + diff + **vue côte à côte**.
+6. **`{ } Voir JSON`** → inspecter le JSON produit avant le graphe.
 
-2. Ouvrez votre navigateur sur `http://localhost:5020`.
-3. Collez un extrait de réglementation (1 à 2 pages, ex: extrait du RGPD ou IA Act) dans la zone de texte.
-4. Générez les graphes :
-* Cliquez sur **"Approche B · Ollama (JSON)"** pour générer la vérité de terrain.
-* Cliquez sur **"Approche A · GraphRAG (Libre)"** pour lancer l'extraction non supervisée. *(Patience : l'extraction via un SLM local prend environ 1 à 2 minutes).*
-
-
-5. Cliquez sur **"Comparer A vs B"** pour afficher les métriques et les recommandations d'élagage.
-
----
-
-## 📊 Métriques et Stratégies d'Élagage
-
-L'outil de comparaison génère un tableau de ce type pour objectiver le bruit :
-
-| Métrique | A · GraphRAG (Non supervisé) | B · JSON (Supervisé / Schéma) |
-| --- | --- | --- |
-| **Nb. Nœuds** | 45 | 18 |
-| **Nb. Arêtes** | 82 | 21 |
-| **Densité** | 0.082 | 0.130 |
-| **Nœuds isolés** | 6 | 0 |
-| **Degré moyen** | 3.6 | 2.3 |
-
-### ✂️ Règles d'optimisation implémentées (`compare.py`)
-
-Face au constat ci-dessus (Graphe A trop dense et bruité), les stratégies suivantes sont proposées et testées pour nettoyer le graphe libre :
-
-1. **Filtrage par poids :** Suppression des arêtes ayant une force (weight) inférieure à un seuil donné.
-2. **Nettoyage topologique :** Suppression stricte des nœuds isolés (degré 0) issus d'hallucinations d'entités sans relations.
-3. **Analyse Différentielle :** Identification des relations présentes dans A mais absentes du schéma B, permettant d'isoler le hors-sujet.
+> ⚠️ En local, chaque extraction prend ~1–2 min (le spinner tourne). C'est normal.
+> Pour aller vite et/ou gagner en qualité, choisir **NVIDIA NIM** dans le menu.
 
 ---
 
-## ⚠️ Note Méthodologique
+## 📊 Métriques de comparaison
 
-**Pourquoi utiliser `qwen3.5:2b` ?** Ce modèle (~3 milliards de paramètres) est délibérément sous-dimensionné pour la tâche complexe qu'est l'extraction de graphes à la volée (pour laquelle GraphRAG recommande généralement GPT-4).
-Ce choix est **volontaire** : il permet d'amplifier artificiellement les erreurs (bruit, hallucinations de relations) afin de rendre la démonstration des algorithmes de "pruning" (élagage) beaucoup plus visible et mesurable.
+| Métrique | Ce qu'elle révèle |
+|----------|-------------------|
+| `nb_types_noeuds` | A explose (types libres) vs B (schéma fermé) |
+| `noeuds_isoles` / `pct_isoles` | entités extraites mais reliées à rien = bruit |
+| `noeuds_degre_1` | nœuds périphériques faiblement intégrés |
+| `composantes` | fragmentation du graphe |
+| `doublons_labels` | même entité extraite plusieurs fois |
+| `self_loops` | relations d'un nœud vers lui-même (bruit typique) |
+| `poids_moyen_aretes` | confiance moyenne des relations |
+| `densite`, `degre_moyen`, `plus_grande_composante` | structure générale |
+
+**Stratégies de pruning** (`compare.py`) : suppression des arêtes de poids faible,
+des nœuds isolés, et comparaison différentielle A \ B (liens en trop vs schéma).
+
+---
+
+## ⚠️ Choix du modèle Ollama (performance)
+
+| Modèle | Taille | Vitesse | Remarque |
+|--------|--------|---------|----------|
+| `qwen2.5:3b` | 1.9 GB (Q4) | **rapide** ✅ | recommandé, pas de mode *thinking* |
+| `qwen3.5:2b` | 2.7 GB (Q8) | lent ❌ | modèle de **raisonnement** (`thinking`) → génère de longues traces avant de répondre |
+| `llama3.2:1b` | 1.3 GB | très rapide | extraction moins fine |
+
+> Malgré son nom, `qwen3.5:2b` est **plus lent** que `qwen2.5:3b` : c'est un modèle
+> *thinking* quantisé en Q8. Pour de l'extraction JSON, préférer `qwen2.5:3b`.
+
+---
+
+## 🧾 Conclusion (rapport)
+
+Avec un petit modèle (≤ 3B), GraphRAG auto-généré produit **plus de bruit** (densité,
+doublons, isolés) qu'un graphe contraint par un schéma métier. L'approche B sert de
+**référence** pour mesurer ce bruit et définir des règles d'optimisation applicables
+à GraphRAG. C'est volontairement un petit modèle : ça **amplifie le bruit** et rend la
+démonstration « quoi optimiser » plus visible (GraphRAG est calibré pour GPT-4).
