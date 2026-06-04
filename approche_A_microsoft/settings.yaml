@@ -1,0 +1,61 @@
+# Configuration Microsoft GraphRAG branchée sur Ollama LOCAL (qwen2.5:3b)
+# Place ce fichier à la racine de ton run GraphRAG.
+# Doc : https://microsoft.github.io/graphrag/
+
+encoding_model: cl100k_base
+skip_workflows: []
+
+llm:
+  api_key: ollama                      # factice, ignoré par Ollama
+  type: openai_chat
+  model: qwen3.5:2b
+  api_base: http://localhost:11434/v1
+  model_supports_json: true
+  concurrent_requests: 1               # SLM local : reste à 1 ou 2
+  max_retries: 3
+  request_timeout: 300.0
+
+parallelization:
+  num_threads: 1
+
+embeddings:
+  llm:
+    api_key: ollama
+    type: openai_embedding
+    model: nomic-embed-text            # ollama pull nomic-embed-text
+    api_base: http://localhost:11434/v1
+    concurrent_requests: 1
+
+chunks:
+  size: 600
+  overlap: 100
+
+input:
+  type: file
+  file_type: text
+  base_dir: "input"
+  file_pattern: ".*\\.txt$"
+
+storage:
+  type: file
+  base_dir: "output"
+
+cache:
+  type: file
+  base_dir: "cache"
+
+reporting:
+  type: file
+  base_dir: "logs"
+
+entity_extraction:
+  max_gleanings: 1                     # SLM : limite les passes pour éviter le bruit
+
+claim_extraction:
+  enabled: false
+
+community_reports:
+  max_length: 1500
+
+snapshots:
+  graphml: true                        # exporte aussi un .graphml lisible par NetworkX

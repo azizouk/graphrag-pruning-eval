@@ -1,0 +1,154 @@
+╔══════════════════════════════════════════════════════════════════════════════╗
+║   PROJET ANNEXE : COMPARAISON "MICROSOFT GRAPHRAG"  vs  "PARSING JSON"        ║
+║   Tout en LOCAL via Ollama (qwen2.5:3b) — aucune clé API, aucune connexion    ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+Date : Juin 2026
+Emplacement : Prototype_v2/graphrag_compare/
+Environnement : RÉUTILISE le venv du projet principal (Prototype_v2/venv)
+
+
+────────────────────────────────────────────────────────────────────────────────
+1. BUT DU PROJET
+────────────────────────────────────────────────────────────────────────────────
+Comparer deux façons de construire un GRAPHE DE CONNAISSANCES à partir d'une
+petite réglementation (1-2 pages), pour décider quoi optimiser dans GraphRAG :
+
+  • APPROCHE A — Extraction "façon Microsoft GraphRAG" : graphe AUTO-GÉNÉRÉ,
+                NON supervisé. Le SLM extrait LIBREMENT les entités et relations
+                (il invente les types). Tend à créer beaucoup d'entités/relations
+                hétérogènes -> du bruit (types incohérents, doublons, liens faibles).
+
+  • APPROCHE B — Parsing JSON supervisé (la méthode de ton projet IA Act) :
+                on impose un SCHÉMA fermé (types de nœuds/relations autorisés),
+                le SLM remplit ce schéma en JSON -> graphe propre et contrôlé.
+
+On mesure objectivement l'écart (densité, nœuds isolés, liens faibles, etc.)
+et on propose un élagage ("pruning") des liens inutiles du graphe A.
+
+
+────────────────────────────────────────────────────────────────────────────────
+2. FICHIERS CRÉÉS (et rôle de chacun)
+────────────────────────────────────────────────────────────────────────────────
+graphrag_compare/
+│
+├── config_local.py        Config : URL Ollama local, modèle (qwen2.5:3b),
+│                          et le SCHÉMA fermé (TYPES_NOEUDS / TYPES_RELATIONS).
+│
+├── parser_json.py         APPROCHE B. Envoie le document à Ollama et récupère
+│                          un JSON {noeuds, relations} respectant le schéma.
+│                          Nettoie la réponse + garde-fous (rejette le hors-schéma).
+│
+├── graphrag_local.py      APPROCHE A. Extraction "façon GraphRAG" NON supervisée
+│                          via le MÊME SLM Ollama : types d'entités libres + une
+│                          "force" (1..10) par relation. Pas d'installation lourde,
+│                          pas de risque de casser le venv du projet principal.
+│
+├── graph_builder.py       Transforme le JSON en graphe NetworkX (approche B) ET
+│                          charge le graphe Microsoft GraphRAG depuis ses .parquet
+│                          (approche A). Export vers vis-network pour l'affichage.
+│
+├── compare.py             Métriques côte à côte (A vs B), détection des liens
+│                          inutiles (arêtes faibles, nœuds isolés, degré 1),
+│                          fonction d'optimisation/élagage, et comparaison
+│                          différentielle (liens présents dans A mais pas dans B).
+│
+├── app.py                 Petite interface Flask (port 5020) avec 3 actions :
+│                          - "Construire graphe B" (Ollama)
+│                          - "Charger graphe A" (GraphRAG)
+│                          - "Comparer A vs B"
+│
+├── templates/index.html   Interface web : zone de texte + visualisation du
+│                          graphe (vis-network) + tableau de comparaison.
+│
+├── input/
+│   └── exemple_reglementation.txt   Exemple de doc (extrait type RGPD) pour tester.
+│
+├── approche_A_microsoft/
+│   └── settings.yaml      Config Microsoft GraphRAG déjà branchée sur Ollama local.
+│
+└── output/                Dossier de sorties (créé automatiquement).
+
+
+────────────────────────────────────────────────────────────────────────────────
+3. PRÉREQUIS (à faire UNE fois)
+────────────────────────────────────────────────────────────────────────────────
+a) Ollama doit tourner en local et les modèles être téléchargés :
+       ollama pull qwen2.5:3b
+       ollama pull nomic-embed-text        (pour les embeddings de GraphRAG)
+       ollama list                          (vérifier)
+
+b) Activer le venv du projet principal :
+       cd C:\Users\aziz.fritis\Downloads\Prototype_v2
+       .\venv\Scripts\Activate.ps1
+
+c) Dépendances supplémentaires (en plus de celles déjà installées) :
+       pip install pandas pyarrow          (lire les .parquet de GraphRAG)
+       pip install graphrag                (seulement pour l'approche A)
+   (openai, flask, networkx sont DÉJÀ dans requirements.txt du projet.)
+
+
+────────────────────────────────────────────────────────────────────────────────
+4. UTILISATION — LES DEUX APPROCHES (tout au clic, même SLM)
+────────────────────────────────────────────────────────────────────────────────
+   cd graphrag_compare
+   python app.py
+   -> ouvrir http://localhost:5020
+
+   1. Coller le texte d'une réglementation (1-2 pages) dans la zone de texte.
+   2. Cliquer "Approche B · Ollama"   -> graphe SUPERVISÉ (schéma propre).
+   3. Cliquer "Approche A · GraphRAG" -> graphe NON supervisé. L'app lance
+      l'extraction DIRECTEMENT au clic, AUCUNE indexation manuelle à faire.
+   4. Cliquer "Comparer A vs B"        -> métriques + liens inutiles.
+
+   IMPORTANT : qwen2.5:3b est LOCAL -> chaque extraction prend ~1 à 2 minutes.
+   C'est normal, le spinner tourne pendant ce temps. Sois patient.
+
+
+────────────────────────────────────────────────────────────────────────────────
+5. OPTIONNEL — UTILISER LE VRAI PACKAGE MICROSOFT GRAPHRAG
+────────────────────────────────────────────────────────────────────────────────
+   DÉCONSEILLÉ ici : 'pip install graphrag' peut imposer d'anciennes versions
+   de pandas/numpy et CASSER le venv du projet IA Act principal (venv partagé).
+   Si tu veux quand même l'essayer (idéalement dans un venv séparé) :
+   1. Copier ton doc dans :  approche_A_microsoft/input/*.txt
+   2. cd approche_A_microsoft ; python -m graphrag.index --root .
+      (génère des .parquet ; voir approche_A_microsoft/settings.yaml déjà prêt)
+   3. La fonction graph_builder.charger_graphe_graphrag() sait relire ces parquet.
+
+
+────────────────────────────────────────────────────────────────────────────────
+6. UTILISATION — COMPARAISON & OPTIMISATION
+────────────────────────────────────────────────────────────────────────────────
+   Après avoir construit B (et idéalement chargé A), cliquer "Comparer A vs B".
+   On obtient un tableau :
+
+      Métrique         | A · GraphRAG | B · JSON
+      -----------------+--------------+---------
+      nb_noeuds        |     ...      |   ...
+      nb_aretes        |     ...      |   ...
+      densite          |     ...      |   ...      <- A souvent plus dense = bruit
+      noeuds_isoles    |     ...      |   ...      <- entités extraites pour rien
+      degre_moyen      |     ...      |   ...
+
+   + "Liens inutiles côté A" : nombre d'arêtes faibles / nœuds isolés / degré 1.
+
+   STRATÉGIES D'ÉLAGAGE implémentées (compare.py) :
+     1. Supprimer les arêtes de poids (weight) < seuil  -> relations peu fiables
+     2. Supprimer les nœuds isolés                       -> entités inutiles
+     3. Comparaison différentielle A \ B                 -> liens en trop vs schéma
+     -> fonction optimiser_graphe() renvoie un graphe A élagué.
+
+
+────────────────────────────────────────────────────────────────────────────────
+7. CONCLUSION ATTENDUE (pour le rapport)
+────────────────────────────────────────────────────────────────────────────────
+Avec un petit modèle (3B), GraphRAG auto-généré produit plus de bruit (densité,
+doublons, isolés) qu'un graphe contraint par un schéma métier. L'approche B
+(parsing JSON supervisé) sert de "vérité de référence" pour mesurer ce bruit et
+définir des règles d'optimisation (pruning) applicables à GraphRAG :
+suppression des liens à faible poids, des nœuds isolés, et fusion des doublons.
+
+ATTENTION HONNÊTETÉ MÉTHODO : qwen2.5:3b est petit pour l'extraction de graphe
+(GraphRAG est calibré pour GPT-4). C'est volontaire ici : ça AMPLIFIE le bruit
+et rend la démonstration "quoi optimiser" plus visible.

@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Comparaison GraphRAG vs JSON supervisé</title>
+  <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg:#0b1120; --surface:#131c31; --surface-2:#1b2740; --border:#27324d;
+      --text:#e8edf7; --muted:#93a0bd; --accent:#3b82f6; --accent-2:#22d3ee;
+      --green:#34d399; --amber:#fbbf24; --red:#f87171;
+      --radius:14px; --shadow:0 10px 30px rgba(0,0,0,.35);
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; font-family: 'Inter', system-ui, sans-serif;
+      background: radial-gradient(1200px 600px at 80% -10%, #16223b 0%, var(--bg) 55%);
+      color: var(--text); -webkit-font-smoothing: antialiased;
+    }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 28px; background: rgba(19,28,49,.7);
+      backdrop-filter: blur(10px); border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 10;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 38px; height: 38px; border-radius: 11px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      display: grid; place-items: center; font-weight: 700; color: #04101f;
+      box-shadow: 0 6px 18px rgba(34,211,238,.3); font-size: 20px;
+    }
+    .brand h1 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: .2px; }
+    .brand p  { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .model-pill {
+      font-size: 12px; padding: 7px 14px; border-radius: 99px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      display: flex; align-items: center; gap: 8px; color: var(--muted);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green);
+           box-shadow: 0 0 0 4px rgba(52,211,153,.18); }
+    .wrap { display: grid; grid-template-columns: 400px 1fr; height: calc(100vh - 71px); min-height: 0; }
+    .panel {
+      padding: 22px; overflow-y: auto; border-right: 1px solid var(--border);
+      background: linear-gradient(180deg, rgba(27,39,64,.35), transparent 240px);
+    }
+    .panel::-webkit-scrollbar { width: 9px; }
+    .panel::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 18px; margin-bottom: 18px; box-shadow: var(--shadow);
+    }
+    .step { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .step-num {
+      width: 24px; height: 24px; border-radius: 8px; font-size: 13px; font-weight: 700;
+      display: grid; place-items: center; background: var(--surface-2);
+      color: var(--accent-2); border: 1px solid var(--border);
+    }
+    .step h3 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+    textarea {
+      width: 100%; height: 200px; background: var(--bg); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px; padding: 13px;
+      font-size: 13px; line-height: 1.5; resize: vertical; font-family: inherit;
+      transition: border-color .2s, box-shadow .2s;
+    }
+    textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59,130,246,.18); }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 12px; }
+    button {
+      flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center;
+      gap: 8px; border: 0; padding: 11px 14px; border-radius: 10px;
+      cursor: pointer; font-size: 13px; font-weight: 600; font-family: inherit;
+      transition: transform .12s, filter .2s, background .2s; white-space: nowrap;
+    }
+    button:hover { transform: translateY(-1px); filter: brightness(1.08); }
+    button:active { transform: translateY(0); }
+    button:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+    .btn-primary { background: linear-gradient(135deg, var(--accent), #6366f1); color: #fff;
+      box-shadow: 0 6px 16px rgba(59,130,246,.32); }
+    .btn-ghost { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-accent { background: linear-gradient(135deg, var(--accent-2), #06b6d4); color: #04101f; }
+    .stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .stat {
+      flex: 1 1 0; min-width: 90px; text-align: center; padding: 10px 8px;
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 11px;
+    }
+    .stat b { display: block; font-size: 19px; font-weight: 700; }
+    .stat span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+    .msg { font-size: 13px; margin-top: 12px; padding: 11px 13px; border-radius: 10px;
+      display: none; align-items: center; gap: 9px; line-height: 1.45; }
+    .msg.show { display: flex; }
+    .msg.info  { background: rgba(59,130,246,.12); color: #bfdbfe; border: 1px solid rgba(59,130,246,.3); }
+    .msg.error { background: rgba(248,113,113,.12); color: #fecaca; border: 1px solid rgba(248,113,113,.3); }
+    .spinner {
+      width: 15px; height: 15px; border: 2px solid rgba(255,255,255,.25);
+      border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; flex: none;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; margin-top: 6px; font-size: 13px;
+      border: 1px solid var(--border); border-radius: 11px; overflow: hidden; }
+    th, td { padding: 9px 11px; text-align: left; border-bottom: 1px solid var(--border); }
+    thead th { background: var(--surface-2); font-size: 11px; text-transform: uppercase;
+      letter-spacing: .5px; color: var(--muted); }
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr:hover { background: rgba(59,130,246,.06); }
+    td.metric { color: var(--muted); }
+    td.col-a { color: var(--amber); font-weight: 600; }
+    td.col-b { color: var(--green); font-weight: 600; }
+    .tags { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+    .tag { font-size: 12px; padding: 6px 11px; border-radius: 99px;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); }
+    .tag b { color: var(--red); }
+    .note { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.5; }
+    .graph-zone { position: relative; min-height: 0; height: 100%; overflow: hidden; }
+    #graphe { position: absolute; inset: 0; background:
+      radial-gradient(800px 400px at 50% 0%, rgba(34,211,238,.04), transparent 60%), var(--bg); }
+    .legend {
+      position: absolute; bottom: 16px; left: 16px; display: flex; flex-wrap: wrap; gap: 8px;
+      background: rgba(11,17,32,.7); backdrop-filter: blur(8px);
+      border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; max-width: 70%;
+    }
+    .legend i { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); font-style: normal; }
+    .legend i::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+    .empty {
+      position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
+      color: var(--muted); pointer-events: none;
+    }
+    .empty .big { font-size: 44px; margin-bottom: 10px; opacity: .5; }
+
+    /* Sélecteur de modèle */
+    .model-select { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .model-select label { flex: none; font-size: 12px; color: var(--muted); font-weight: 600; }
+    .model-select select {
+      flex: 1; min-width: 0; max-width: 100%; padding: 9px 12px; border-radius: 10px;
+      font-size: 13px; font-family: inherit; text-overflow: ellipsis;
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      cursor: pointer; outline: none;
+    }
+    .model-select select:focus { border-color: var(--accent); }
+
+    /* Vue comparée côte à côte */
+    .split { position: absolute; inset: 0; display: none; grid-template-columns: 1fr 1fr; z-index: 4;
+      background: var(--bg); }
+    .split.show { display: grid; }
+    .split-col { position: relative; min-height: 0; display: flex; flex-direction: column;
+      border-right: 1px solid var(--border); }
+    .split-col:last-child { border-right: none; }
+    .split-head { flex: none; padding: 9px 14px; font-size: 13px; font-weight: 600;
+      border-bottom: 1px solid var(--border); background: rgba(19,28,49,.7);
+      display: flex; align-items: center; gap: 8px; color: var(--text); }
+    .split-head::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+    .split-head span { color: var(--muted); font-weight: 500; font-size: 12px; }
+    .split-canvas { flex: 1; min-height: 0; position: relative;
+      background: radial-gradient(600px 300px at 50% 0%, rgba(34,211,238,.04), transparent 60%), var(--bg); }
+
+    /* JSON */
+    .json-toggle {
+      position: absolute; top: 14px; right: 14px; flex: none;
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      font-family: 'JetBrains Mono', monospace; font-size: 12px; padding: 8px 12px;
+    }
+    .json-panel {
+      position: absolute; top: 0; right: 0; bottom: 0; width: min(440px, 70%);
+      background: rgba(11,17,32,.97); backdrop-filter: blur(6px);
+      border-left: 1px solid var(--border); display: none; flex-direction: column;
+      box-shadow: -10px 0 30px rgba(0,0,0,.4); z-index: 5;
+    }
+    .json-panel.show { display: flex; }
+    .json-head {
+      display: flex; align-items: center; gap: 8px; padding: 12px 14px;
+      border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 600;
+    }
+    .json-head span { flex: 1; }
+    .json-head button { flex: none; padding: 5px 10px; font-size: 12px;
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .json-panel pre {
+      margin: 0; padding: 14px; overflow: auto; flex: 1; font-size: 12px; line-height: 1.5;
+      font-family: 'Consolas','JetBrains Mono', monospace; color: #cbd5e1; white-space: pre;
+    }
+
+    /* Diff */
+    .diff { margin-top: 14px; }
+    .diff h4 { margin: 14px 0 6px; font-size: 12px; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .5px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip { font-size: 12px; padding: 4px 10px; border-radius: 7px;
+      background: var(--surface-2); border: 1px solid var(--border); }
+    .chip.a { border-color: rgba(251,191,36,.4); color: #fcd34d; }
+    .chip.b { border-color: rgba(52,211,153,.4); color: #6ee7b7; }
+    .chip.c { border-color: rgba(96,165,250,.4); color: #93c5fd; }
+    tr.bad td.col-a { color: var(--red); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">⊚</div>
+      <div>
+        <h1>Comparaison de graphes de connaissances</h1>
+        <p>Microsoft GraphRAG&nbsp; vs &nbsp;Parsing JSON supervisé</p>
+      </div>
+    </div>
+    <div class="model-pill"><span class="dot"></span> Ollama local · {{ modele }}</div>
+  </header>
+
+  <div class="wrap">
+    <div class="panel">
+      <div class="card">
+        <div class="step"><div class="step-num">1</div><h3>Document réglementaire</h3></div>
+        <textarea id="doc" placeholder="Colle ici le texte d'une réglementation (RGPD, NIS2, DSA, un extrait… 1 à 2 pages)."></textarea>
+      </div>
+
+      <div class="card">
+        <div class="step"><div class="step-num">2</div><h3>Construire les graphes</h3></div>
+        <div class="model-select">
+          <label for="fournisseur">Modèle</label>
+          <select id="fournisseur">
+            {% for f in fournisseurs %}
+            <option value="{{ f.id }}">{{ f.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="btn-row">
+          <button class="btn-primary" id="btnB" onclick="parser()">⚙️ Approche B · Ollama</button>
+          <button class="btn-ghost" id="btnA" onclick="chargerGraphRAG()">📦 Approche A · GraphRAG</button>
+        </div>
+        <div class="stats" id="stats"></div>
+        <div class="msg" id="msg"></div>
+      </div>
+
+      <div class="card">
+        <div class="step"><div class="step-num">3</div><h3>Comparer &amp; optimiser</h3></div>
+        <div class="btn-row">
+          <button class="btn-accent" id="btnC" onclick="comparer()">📊 Comparer A vs B</button>
+        </div>
+        <div id="comparaison"></div>
+      </div>
+    </div>
+
+    <div class="graph-zone">
+      <div id="graphe"></div>
+
+      <!-- Vue comparée côte à côte (A vs B) -->
+      <div id="split" class="split">
+        <div class="split-col">
+          <div class="split-head" style="--c:var(--amber)">A · GraphRAG <span id="splitStatsA"></span></div>
+          <div class="split-canvas" id="grapheA"></div>
+        </div>
+        <div class="split-col">
+          <div class="split-head" style="--c:var(--green)">B · JSON supervisé <span id="splitStatsB"></span></div>
+          <div class="split-canvas" id="grapheB"></div>
+        </div>
+        <button class="json-toggle" id="splitClose" onclick="fermerSplit()" style="top:14px;left:14px;right:auto">✕ Vue unique</button>
+      </div>
+
+      <div class="empty" id="empty">
+        <div>
+          <div class="big">🕸️</div>
+          <div>Aucun graphe pour l'instant.<br>Construis l'approche B pour commencer.</div>
+        </div>
+      </div>
+      <div class="legend" id="legend"></div>
+      <button class="json-toggle" id="jsonToggle" onclick="toggleJson()" style="display:none">{ } Voir JSON</button>
+      <div class="json-panel" id="jsonPanel">
+        <div class="json-head">
+          <span id="jsonTitre">JSON</span>
+          <button onclick="copierJson()">Copier</button>
+          <button onclick="toggleJson()">✕</button>
+        </div>
+        <pre id="jsonContenu"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const conteneur = document.getElementById('graphe');
+    const COULEURS = {
+      Article: '#3b82f6', Definition: '#22d3ee', Obligation: '#fbbf24',
+      Acteur: '#94a3b8', Sanction: '#f87171', Entity: '#34d399', Inconnu: '#64748b',
+    };
+    let reseau = null;
+    let reseauA = null, reseauB = null;          // réseaux de la vue comparée
+    let grapheA = null, grapheB = null;          // données + stats des 2 approches
+
+    function optionsReseau() {
+      return {
+        nodes: { shape: 'dot', size: 18, borderWidth: 2, color: { border: '#0b1120' },
+                 font: { color: '#e8edf7', size: 13, face: 'Inter' } },
+        edges: { color: { color: '#3a4866', highlight: '#22d3ee' },
+                 width: 1.5, font: { color: '#93a0bd', size: 10, strokeWidth: 0, face: 'Inter' },
+                 smooth: { type: 'continuous', roundness: .35 },
+                 arrows: { to: { scaleFactor: .6 } } },
+        physics: { stabilization: { iterations: 180 },
+                   barnesHut: { gravitationalConstant: -9000, springLength: 130, springConstant: .03 } },
+        interaction: { hover: true, tooltipDelay: 120 },
+      };
+    }
+
+    function dessinerGraphe(container, graphe) {
+      const data = { nodes: new vis.DataSet(graphe.nodes), edges: new vis.DataSet(graphe.edges) };
+      const net = new vis.Network(container, data, optionsReseau());
+      net.once('stabilizationIterationsDone', () => net.fit({ animation: { duration: 400 } }));
+      setTimeout(() => net.fit({ animation: { duration: 300 } }), 800);
+      return net;
+    }
+
+    function afficher(graphe) {
+      fermerSplit();
+      document.getElementById('empty').style.display = 'none';
+      reseau = dessinerGraphe(conteneur, graphe);
+      majLegende(graphe.nodes);
+    }
+
+    function majLegende(nodes) {
+      const types = [...new Set(nodes.map(n => n.group))];
+      document.getElementById('legend').innerHTML = types.map(t =>
+        `<i style="--c:${COULEURS[t] || '#64748b'}">${t}</i>`).join('');
+    }
+
+    function setMsg(texte, type) {
+      const el = document.getElementById('msg');
+      if (!texte) { el.className = 'msg'; el.innerHTML = ''; return; }
+      el.className = 'msg show ' + (type || 'info');
+      el.innerHTML = (type === 'info' ? '<span class="spinner"></span>' : '') + `<span>${texte}</span>`;
+    }
+
+    function afficherStats(label, s, couleur) {
+      document.getElementById('stats').innerHTML =
+        `<div class="stat"><b style="color:${couleur}">${label}</b><span>approche</span></div>
+         <div class="stat"><b>${s.noeuds}</b><span>nœuds</span></div>
+         <div class="stat"><b>${s.aretes}</b><span>arêtes</span></div>`;
+    }
+
+    function lock(on) { ['btnA','btnB','btnC'].forEach(id => document.getElementById(id).disabled = on); }
+
+    let dernierJson = null;
+    function montrerJson(titre, data) {
+      dernierJson = data;
+      document.getElementById('jsonTitre').textContent = titre;
+      document.getElementById('jsonContenu').textContent = JSON.stringify(data, null, 2);
+      document.getElementById('jsonToggle').style.display = 'inline-flex';
+    }
+    function toggleJson() { document.getElementById('jsonPanel').classList.toggle('show'); }
+    function copierJson() {
+      if (dernierJson) navigator.clipboard.writeText(JSON.stringify(dernierJson, null, 2));
+    }
+
+    function afficherCote(graphe, idCanvas, idStats, stats, ref) {
+      const cv = document.getElementById(idCanvas);
+      cv.innerHTML = '';
+      const net = dessinerGraphe(cv, graphe);
+      document.getElementById(idStats).textContent = `· ${stats.noeuds} nœuds, ${stats.aretes} arêtes`;
+      return net;
+    }
+
+    function ouvrirSplit() {
+      if (!grapheA || !grapheB) return false;
+      document.getElementById('empty').style.display = 'none';
+      document.getElementById('legend').style.display = 'none';
+      document.getElementById('jsonToggle').style.display = 'none';
+      document.getElementById('split').classList.add('show');
+      // (re)dessiner les deux graphes une fois le conteneur visible
+      requestAnimationFrame(() => {
+        reseauA = afficherCote(grapheA.graphe, 'grapheA', 'splitStatsA', grapheA.stats);
+        reseauB = afficherCote(grapheB.graphe, 'grapheB', 'splitStatsB', grapheB.stats);
+      });
+      return true;
+    }
+
+    function fermerSplit() {
+      document.getElementById('split').classList.remove('show');
+      document.getElementById('legend').style.display = '';
+      if (dernierJson) document.getElementById('jsonToggle').style.display = 'inline-flex';
+      if (reseauA) { reseauA.destroy(); reseauA = null; }
+      if (reseauB) { reseauB.destroy(); reseauB = null; }
+    }
+
+    async function parser() {
+      const texte = document.getElementById('doc').value.trim();
+      if (!texte) return setMsg("Colle d'abord un document.", 'error');
+      const fournisseur = document.getElementById('fournisseur').value;
+      lock(true); setMsg('Extraction via le modèle choisi (peut prendre 1 à 2 min)…', 'info');
+      try {
+        const r = await fetch('/api/parser', { method: 'POST',
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texte, fournisseur }) });
+        const j = await r.json();
+        if (j.erreur) { setMsg(j.erreur, 'error'); return; }
+        grapheB = { graphe: j.graphe, stats: j.stats };
+        afficher(j.graphe); afficherStats('B', j.stats, '#34d399');
+        montrerJson('JSON · Approche B (parsing supervisé)', j.json); setMsg('');
+      } catch (e) { setMsg(String(e), 'error'); } finally { lock(false); }
+    }
+
+    async function chargerGraphRAG() {
+      const texte = document.getElementById('doc').value.trim();
+      if (!texte) return setMsg("Colle d'abord un document.", 'error');
+      const fournisseur = document.getElementById('fournisseur').value;
+      lock(true); setMsg('Extraction GraphRAG (non supervisée) via le modèle choisi…', 'info');
+      try {
+        const r = await fetch('/api/graphrag', { method: 'POST',
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texte, fournisseur }) });
+        const j = await r.json();
+        if (j.erreur) { setMsg(j.erreur, 'error'); return; }
+        grapheA = { graphe: j.graphe, stats: j.stats };
+        afficher(j.graphe); afficherStats('A', j.stats, '#fbbf24');
+        montrerJson('JSON · Approche A — pipeline en 2 étapes', {
+          "etape_1__document_parse": j.json_parse,
+          "etape_2__graphe_extrait_par_le_llm": j.json,
+        }); setMsg('');
+      } catch (e) { setMsg(String(e), 'error'); } finally { lock(false); }
+    }
+
+    async function comparer() {
+      lock(true); setMsg('Comparaison…', 'info');
+      try {
+        const r = await fetch('/api/comparer');
+        const j = await r.json();
+        if (j.erreur) { setMsg(j.erreur, 'error'); return; }
+        setMsg('');
+        // Affiche les deux graphes côte à côte pour comparaison visuelle
+        if (!ouvrirSplit()) {
+          setMsg("Construis d'abord les deux graphes (A et B).", 'error');
+        }
+        const m = j.metriques, ex = m.explications || {};
+        // Métriques où une valeur PLUS BASSE côté A est "meilleure" (moins de bruit)
+        const bruit = ['nb_types_noeuds','noeuds_isoles','pct_isoles','noeuds_degre_1',
+                       'composantes','doublons_labels','self_loops'];
+        let html = `<table><thead><tr><th>Métrique</th><th>A · GraphRAG</th><th>B · JSON</th></tr></thead><tbody>`;
+        for (const cle of Object.keys(m.json_supervise)) {
+          const va = m.microsoft_graphrag[cle], vb = m.json_supervise[cle];
+          const mauvais = bruit.includes(cle) && va > vb;
+          html += `<tr class="${mauvais ? 'bad' : ''}" title="${ex[cle] || ''}">
+            <td class="metric">${cle.replace(/_/g,' ')}</td>
+            <td class="col-a">${va}</td><td class="col-b">${vb}</td></tr>`;
+        }
+        html += `</tbody></table>`;
+
+        if (j.liens_inutiles_A) {
+          const l = j.liens_inutiles_A;
+          html += `<div class="tags">
+            <span class="tag">arêtes faibles <b>${l.nb_aretes_faibles}</b></span>
+            <span class="tag">nœuds isolés <b>${l.nb_noeuds_isoles}</b></span>
+            <span class="tag">degré 1 <b>${l.nb_noeuds_degre_1}</b></span></div>`;
+        }
+
+        if (j.diff) {
+          const d = j.diff;
+          html += `<div class="diff">
+            <h4>Types de nœuds</h4>
+            <div class="chips">${d.types_A.map(t => `<span class="chip a">A: ${t}</span>`).join('')}
+              ${d.types_B.map(t => `<span class="chip b">B: ${t}</span>`).join('')}</div>
+            <h4>Entités communes (${d.communs.length})</h4>
+            <div class="chips">${d.communs.slice(0,20).map(x => `<span class="chip c">${x}</span>`).join('') || '<span class="chip">aucune</span>'}</div>
+            <h4>Seulement dans A · GraphRAG (${d.seulement_A.length})</h4>
+            <div class="chips">${d.seulement_A.slice(0,20).map(x => `<span class="chip a">${x}</span>`).join('') || '<span class="chip">—</span>'}</div>
+            <h4>Seulement dans B · JSON (${d.seulement_B.length})</h4>
+            <div class="chips">${d.seulement_B.slice(0,20).map(x => `<span class="chip b">${x}</span>`).join('') || '<span class="chip">—</span>'}</div>
+          </div>`;
+        }
+        document.getElementById('comparaison').innerHTML = html;
+      } catch (e) { setMsg(String(e), 'error'); } finally { lock(false); }
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+RÈGLEMENT (EXEMPLE) SUR LA PROTECTION DES DONNÉES — EXTRAIT DE TEST
+
+Article 1 — Objet
+Le présent règlement établit les règles relatives à la protection des
+personnes physiques à l'égard du traitement des données à caractère personnel.
+
+Article 2 — Définitions
+On entend par « donnée à caractère personnel » toute information se rapportant
+à une personne physique identifiée ou identifiable.
+On entend par « responsable du traitement » la personne qui détermine les
+finalités et les moyens du traitement.
+On entend par « sous-traitant » la personne qui traite les données pour le
+compte du responsable du traitement.
+
+Article 3 — Obligations du responsable du traitement
+Le responsable du traitement doit tenir un registre des activités de traitement.
+Le responsable du traitement doit notifier toute violation de données à
+l'autorité de contrôle dans un délai de 72 heures.
+
+Article 4 — Sanctions
+Tout manquement à l'obligation de notification prévue à l'article 3 est passible
+d'une amende administrative pouvant aller jusqu'à 20 millions d'euros.
